@@ -17,8 +17,8 @@ java {
 
 testing {
     suites {
-        val test by getting(JvmTestSuite::class) {
-            useSpock("2.3-groovy-3.0")
+        named<JvmTestSuite>("test") {
+            useSpock("2.3-groovy-4.0")
 
             dependencies {
                 implementation(gradleTestKit())
