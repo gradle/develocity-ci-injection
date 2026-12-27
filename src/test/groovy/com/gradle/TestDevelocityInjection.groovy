@@ -461,6 +461,87 @@ class TestDevelocityInjection extends BaseInitScriptTest {
     }
 
     @Requires({data.testGradle.compatibleWithCurrentJvm})
+    def "warns when no DV plugin version is configured and project does not apply DV plugin"() {
+        when:
+        def result = run(testGradle, testConfig().withoutDevelocityPluginVersion())
+
+        then:
+        outputWarnsNothingToInject(result)
+        outputMissesDevelocityPluginApplicationViaInitScript(result)
+        outputMissesBuildScanUrl(result)
+
+        where:
+        testGradle << ALL_GRADLE_VERSIONS
+    }
+
+    @Requires({data.testGradle.compatibleWithCurrentJvm})
+    def "warns when only CCUD plugin version is configured and project does not apply DV plugin"() {
+        when:
+        def result = run(testGradle, testConfig().withoutDevelocityPluginVersion().withCCUDPlugin())
+
+        then:
+        outputWarnsNothingToInject(result)
+        outputMissesBuildScanUrl(result)
+
+        where:
+        testGradle << CCUD_COMPATIBLE_GRADLE_VERSIONS
+    }
+
+    @Requires({data.testGradle.compatibleWithCurrentJvm})
+    def "does not warn about missing DV plugin version when DV plugin is already defined in project"() {
+        given:
+        declareDvPluginApplication(testGradle, testDvPlugin)
+
+        when:
+        def result = run(testGradle, testConfig().withoutDevelocityPluginVersion())
+
+        then:
+        outputMissesNothingToInjectWarning(result)
+        outputContainsBuildScanUrl(result)
+
+        where:
+        [testGradle, testDvPlugin] << getVersionsToTestForExistingDvPlugin()
+    }
+
+    @Requires({data.testGradle.compatibleWithCurrentJvm})
+    def "does not warn about missing DV plugin version when Gradle applies the DV plugin for --scan"() {
+        when:
+        def config = testConfig().withServer(mockScansServer.address, true).withoutDevelocityPluginVersion()
+        def result = run(testGradle, config, ["help", "--scan"])
+
+        then:
+        outputMissesNothingToInjectWarning(result)
+        outputEnforcesDevelocityUrl(result, mockScansServer.address.toString(), true)
+
+        where:
+        testGradle << ALL_GRADLE_VERSIONS - [GRADLE_3_X] // Gradle 3.x does not apply the plugin for --scan
+    }
+
+    @Requires({data.testGradle.compatibleWithCurrentJvm})
+    def "does not warn about missing DV plugin version when the version is configured"() {
+        when:
+        def result = run(testGradle, testConfig())
+
+        then:
+        outputMissesNothingToInjectWarning(result)
+
+        where:
+        testGradle << ALL_GRADLE_VERSIONS
+    }
+
+    @Requires({data.testGradle.compatibleWithCurrentJvm})
+    def "does not warn about missing DV plugin version when injection is disabled"() {
+        when:
+        def result = run(testGradle, testConfig().withoutDevelocityPluginVersion().withInjectionEnabled(false))
+
+        then:
+        outputMissesNothingToInjectWarning(result)
+
+        where:
+        testGradle << ALL_GRADLE_VERSIONS
+    }
+
+    @Requires({data.testGradle.compatibleWithCurrentJvm})
     def "can configure uploadInBackground when Develocity plugin is applied by the init script"() {
         when:
         def result = run(testGradle, testConfig(testDvPlugin.version).withUploadInBackground(true))
