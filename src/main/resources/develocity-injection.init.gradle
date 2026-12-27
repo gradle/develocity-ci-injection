@@ -196,6 +196,10 @@ void enableDevelocityInjection() {
         }
     }
 
+    def warnNothingToInject = {
+        logger.log(LogLevel.WARN, "Develocity injection is enabled, but no Develocity plugin version is configured and the build does not apply the Develocity plugin: no Build Scan will be published. Set 'develocity-injection.develocity-plugin.version' to apply it.")
+    }
+
     def printAcceptingGradleTermsOfUse = {
         logger.log(logLevel, "Accepting Gradle Terms of Use: $buildScanTermsOfUseUrl")
     }
@@ -304,10 +308,10 @@ void enableDevelocityInjection() {
             buildscript.configurations.getByName("classpath").incoming.afterResolve { ResolvableDependencies incoming ->
                 def resolutionResult = incoming.resolutionResult
 
+                def scanPluginComponent = resolutionResult.allComponents.find {
+                    it.moduleVersion.with { group == "com.gradle" && ['build-scan-plugin', 'gradle-enterprise-gradle-plugin', 'develocity-gradle-plugin'].contains(name) }
+                }
                 if (develocityPluginVersion) {
-                    def scanPluginComponent = resolutionResult.allComponents.find {
-                        it.moduleVersion.with { group == "com.gradle" && ['build-scan-plugin', 'gradle-enterprise-gradle-plugin', 'develocity-gradle-plugin'].contains(name) }
-                    }
                     if (!scanPluginComponent) {
                         def pluginClass = dvOrGe(DEVELOCITY_PLUGIN_CLASS, BUILD_SCAN_PLUGIN_CLASS)
                         def pluginVersion = atLeastGradle5 ? develocityPluginVersion : "1.16"
@@ -343,6 +347,8 @@ void enableDevelocityInjection() {
                             }
                         }
                     }
+                } else if (!scanPluginComponent) {
+                    warnNothingToInject()
                 }
 
                 eachDevelocityProjectExtension(project,
@@ -454,6 +460,8 @@ void enableDevelocityInjection() {
                         }
                     )
                 }
+            } else if (isDevelocityPluginMissing(settings)) {
+                warnNothingToInject()
             }
 
             eachDevelocitySettingsExtension(settings,

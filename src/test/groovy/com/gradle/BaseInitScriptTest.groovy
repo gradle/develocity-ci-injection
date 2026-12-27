@@ -528,6 +528,14 @@ abstract class BaseInitScriptTest extends Specification {
         assert !result.output.contains("was ignored because it requires the Develocity Gradle plugin 3.17 or later")
     }
 
+    void outputWarnsNothingToInject(BuildResult result) {
+        assert 1 == result.output.count("Develocity injection is enabled, but no Develocity plugin version is configured and the build does not apply the Develocity plugin: no Build Scan will be published. Set 'develocity-injection.develocity-plugin.version' to apply it.")
+    }
+
+    void outputMissesNothingToInjectWarning(BuildResult result) {
+        assert !result.output.contains("Develocity injection is enabled, but no Develocity plugin version is configured")
+    }
+
     void outputContainsAcceptingGradleTermsOfUse(BuildResult result) {
         def message = "Accepting Gradle Terms of Use: https://gradle.com/help/legal-terms-of-use"
         assert result.output.contains(message)
