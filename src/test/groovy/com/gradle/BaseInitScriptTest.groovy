@@ -244,6 +244,23 @@ abstract class BaseInitScriptTest extends Specification {
         settingsFile.text = "plugins { id '${dvPlugin.id}' version '${dvPlugin.version}' }\n"
     }
 
+    // Prints the project id that the 'develocity' extension has once the build is configured
+    void printConfiguredProjectId(TestGradleVersion testGradle) {
+        def extensionOwner = testGradle.gradleVersion < GRADLE_6 ? 'rootProject' : 'settings'
+        def script = testGradle.gradleVersion < GRADLE_6 ? buildFile : settingsFile
+        script << """
+            gradle.projectsEvaluated {
+                def dv = ${extensionOwner}.extensions.findByName('develocity')
+                println "Configured projectId: \${dv ? dv.projectId.orNull : '<unsupported>'}"
+            }
+        """
+    }
+
+    void declareProjectId(TestGradleVersion testGradle, String projectId) {
+        def script = testGradle.gradleVersion < GRADLE_6 ? buildFile : settingsFile
+        script << "\ndevelocity { projectId = '${projectId}' }\n"
+    }
+
     void declareJavaProject() {
         buildFile.text = "apply plugin: 'java'\n"
         def sourceFile = new File(testProjectDir, 'src/main/java/Foo.java')
@@ -355,6 +372,7 @@ abstract class BaseInitScriptTest extends Specification {
             DEVELOCITY_INJECTION_URL                                       : "develocity-injection.url",
             DEVELOCITY_INJECTION_ALLOW_UNTRUSTED_SERVER                    : "develocity-injection.allow-untrusted-server",
             DEVELOCITY_INJECTION_ENFORCE_URL                               : "develocity-injection.enforce-url",
+            DEVELOCITY_INJECTION_PROJECT_ID                                : "develocity-injection.project-id",
             DEVELOCITY_INJECTION_DEVELOCITY_PLUGIN_VERSION                 : "develocity-injection.develocity-plugin.version",
             DEVELOCITY_INJECTION_CCUD_PLUGIN_VERSION                       : "develocity-injection.ccud-plugin.version",
             DEVELOCITY_INJECTION_UPLOAD_IN_BACKGROUND                      : "develocity-injection.upload-in-background",
@@ -490,6 +508,26 @@ abstract class BaseInitScriptTest extends Specification {
         assert 1 == result.output.count(enforceUrl)
     }
 
+    void outputSetsProjectId(BuildResult result, String projectId) {
+        assert result.output.contains("Setting projectId: $projectId\n")
+    }
+
+    void outputMissesSettingProjectId(BuildResult result) {
+        assert !result.output.contains("Setting projectId:")
+    }
+
+    void outputHasConfiguredProjectId(BuildResult result, String projectId) {
+        assert 1 == result.output.count("Configured projectId: $projectId\n")
+    }
+
+    void outputWarnsProjectIdIgnored(BuildResult result, String projectId) {
+        assert 1 == result.output.count("Develocity project id '$projectId' was ignored because it requires the Develocity Gradle plugin 3.17 or later")
+    }
+
+    void outputMissesProjectIdIgnoredWarning(BuildResult result) {
+        assert !result.output.contains("was ignored because it requires the Develocity Gradle plugin 3.17 or later")
+    }
+
     void outputContainsAcceptingGradleTermsOfUse(BuildResult result) {
         def message = "Accepting Gradle Terms of Use: https://gradle.com/help/legal-terms-of-use"
         assert result.output.contains(message)
@@ -547,6 +585,7 @@ abstract class BaseInitScriptTest extends Specification {
 
         String serverUrl
         boolean enforceUrl = false
+        String projectId = null
         String develocityPluginVersion = null
         String ccudPluginVersion = null
         String pluginRepositoryUrl = null
@@ -599,6 +638,11 @@ abstract class BaseInitScriptTest extends Specification {
         DvInjectionTestConfig withServer(URI url, boolean enforceUrl = false) {
             serverUrl = url.toASCIIString()
             this.enforceUrl = enforceUrl
+            return this
+        }
+
+        DvInjectionTestConfig withProjectId(String projectId) {
+            this.projectId = projectId
             return this
         }
 
@@ -674,6 +718,7 @@ abstract class BaseInitScriptTest extends Specification {
             ]
             if (initScriptName) envVars.put("DEVELOCITY_INJECTION_INIT_SCRIPT_NAME", initScriptName)
             if (enforceUrl) envVars.put("DEVELOCITY_INJECTION_ENFORCE_URL", "true")
+            if (projectId != null) envVars.put("DEVELOCITY_INJECTION_PROJECT_ID", projectId)
             if (develocityPluginVersion != null) envVars.put("DEVELOCITY_INJECTION_DEVELOCITY_PLUGIN_VERSION", develocityPluginVersion)
             if (ccudPluginVersion != null) envVars.put("DEVELOCITY_INJECTION_CCUD_PLUGIN_VERSION", ccudPluginVersion)
             if (captureFileFingerprints) envVars.put("DEVELOCITY_INJECTION_CAPTURE_FILE_FINGERPRINTS", "true")
@@ -834,6 +879,10 @@ abstract class BaseInitScriptTest extends Specification {
                 return version == '1.16'
             }
             return pluginVersionAtLeast('3.2')
+        }
+
+        boolean hasDevelocityExtension() {
+            return pluginVersionAtLeast('3.17')
         }
 
         private boolean pluginVersionAtLeast(String targetVersion) {

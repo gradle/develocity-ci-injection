@@ -316,6 +316,151 @@ class TestDevelocityInjection extends BaseInitScriptTest {
     }
 
     @Requires({data.testGradle.compatibleWithCurrentJvm})
+    def "configures project id when Develocity plugin is applied by the init script"() {
+        given:
+        printConfiguredProjectId(testGradle)
+
+        when:
+        def result = run(testGradle, testConfig(testDvPlugin.version).withProjectId('injected-project'))
+
+        then:
+        if (testGradle.gradleVersion >= GRADLE_5 && testDvPlugin.hasDevelocityExtension()) {
+            outputSetsProjectId(result, 'injected-project')
+            outputHasConfiguredProjectId(result, 'injected-project')
+            outputMissesProjectIdIgnoredWarning(result)
+        } else {
+            outputMissesSettingProjectId(result)
+            outputHasConfiguredProjectId(result, '<unsupported>')
+            outputWarnsProjectIdIgnored(result, 'injected-project')
+        }
+
+        and:
+        outputContainsBuildScanUrl(result)
+
+        where:
+        [testGradle, testDvPlugin] << getVersionsToTestForPluginInjection()
+    }
+
+    @Requires({data.testGradle.compatibleWithCurrentJvm})
+    def "does not configure project id when not requested"() {
+        given:
+        printConfiguredProjectId(testGradle)
+
+        when:
+        def result = run(testGradle, testConfig(testDvPlugin.version))
+
+        then:
+        outputMissesSettingProjectId(result)
+        outputMissesProjectIdIgnoredWarning(result)
+        outputHasConfiguredProjectId(result, testGradle.gradleVersion >= GRADLE_5 && testDvPlugin.hasDevelocityExtension() ? 'null' : '<unsupported>')
+
+        where:
+        [testGradle, testDvPlugin] << getVersionsToTestForPluginInjection()
+    }
+
+    @Requires({data.testGradle.compatibleWithCurrentJvm})
+    def "ignores project id when Develocity plugin is already defined in project with project id #declaredProjectId"() {
+        given:
+        declareDvPluginApplication(testGradle, testDvPlugin)
+        if (declaredProjectId) {
+            declareProjectId(testGradle, declaredProjectId)
+        }
+        printConfiguredProjectId(testGradle)
+
+        when:
+        def result = run(testGradle, testConfig().withProjectId('injected-project'))
+
+        then:
+        outputMissesSettingProjectId(result)
+        outputMissesProjectIdIgnoredWarning(result)
+        outputHasConfiguredProjectId(result, String.valueOf(declaredProjectId))
+
+        where:
+        [testGradle, testDvPlugin, declaredProjectId] << getVersionsToTestForExistingDvPlugin()
+            .findAll { testGradle, testDvPlugin -> testDvPlugin.hasDevelocityExtension() }
+            .collectMany { [it + 'project-from-build', it + [null]] }
+    }
+
+    @Requires({data.testGradle.compatibleWithCurrentJvm})
+    def "enforces project id in project with DV plugin already defined if enforce url parameter is enabled"() {
+        given:
+        declareDvPluginApplication(testGradle, testDvPlugin, null, URI.create('https://develocity-server.invalid'))
+        declareProjectId(testGradle, 'project-from-build')
+        printConfiguredProjectId(testGradle)
+
+        when:
+        def config = testConfig().withServer(mockScansServer.address, true).withProjectId('injected-project')
+        if (!pluginVersionConfigured) {
+            config.withoutDevelocityPluginVersion()
+        }
+        def result = run(testGradle, config)
+
+        then:
+        outputEnforcesDevelocityUrl(result, mockScansServer.address.toString(), true)
+        outputSetsProjectId(result, 'injected-project')
+        outputHasConfiguredProjectId(result, 'injected-project')
+        outputMissesProjectIdIgnoredWarning(result)
+
+        and:
+        outputContainsBuildScanUrl(result)
+
+        where:
+        [testGradle, testDvPlugin, pluginVersionConfigured] << getVersionsToTestForExistingDvPlugin()
+            .findAll { testGradle, testDvPlugin -> testDvPlugin.hasDevelocityExtension() }
+            .collectMany { [it + true, it + false] }
+    }
+
+    @Requires({data.testGradle.compatibleWithCurrentJvm})
+    def "warns that project id is ignored when project applies DV plugin < 3.17"() {
+        given:
+        declareDvPluginApplication(testGradle, testDvPlugin)
+
+        when:
+        def config = testConfig().withServer(mockScansServer.address, enforceUrl).withProjectId('injected-project')
+        def result = run(testGradle, config)
+
+        then:
+        outputMissesSettingProjectId(result)
+        outputWarnsProjectIdIgnored(result, 'injected-project')
+
+        and:
+        outputContainsBuildScanUrl(result)
+
+        where:
+        [testGradle, testDvPlugin, enforceUrl] << getVersionsToTestForExistingDvPlugin()
+            .findAll { testGradle, testDvPlugin -> !testDvPlugin.hasDevelocityExtension() }
+            .collectMany { [it + true, it + false] }
+    }
+
+    @Requires({data.testGradle.compatibleWithCurrentJvm})
+    def "project id is configuration cache compatible"() {
+        when:
+        def config = testConfig().withProjectId('injected-project')
+        def result = run(testGradle, config, ["help", "--configuration-cache"])
+
+        then:
+        outputSetsProjectId(result, 'injected-project')
+        outputContainsBuildScanUrl(result)
+
+        when:
+        result = run(testGradle, config, ["help", "--configuration-cache"])
+
+        then:
+        result.output.contains('Reusing configuration cache.')
+        outputContainsBuildScanUrl(result)
+
+        when:
+        result = run(testGradle, config.withProjectId('other-project'), ["help", "--configuration-cache"])
+
+        then:
+        outputSetsProjectId(result, 'other-project')
+        outputContainsBuildScanUrl(result)
+
+        where:
+        testGradle << CONFIGURATION_CACHE_GRADLE_VERSIONS
+    }
+
+    @Requires({data.testGradle.compatibleWithCurrentJvm})
     def "can configure uploadInBackground when Develocity plugin is applied by the init script"() {
         when:
         def result = run(testGradle, testConfig(testDvPlugin.version).withUploadInBackground(true))
